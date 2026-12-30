@@ -38,10 +38,15 @@ def main() -> None:
     init_p = sub.add_parser("init", help="Create a starter skillharness.toml")
 
     args = parser.parse_args()
-    cfg = Config.load(args.config)
+    cfg = Config.load(getattr(args, "config", None))
 
-    skills_path = args.skills or Path(cfg.get("skills.path", "skills"))
-    skills = discover_skills(skills_path)
+    # Only commands that need skills path
+    if args.command in ("list", "validate", "run"):
+        skills_path = getattr(args, "skills", None) or Path(cfg.get("skills.path", "skills"))
+        skills = discover_skills(skills_path)
+    else:
+        skills_path = None
+        skills = []
 
     if args.command == "list":
         if not skills:
