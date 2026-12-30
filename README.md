@@ -18,14 +18,35 @@ SkillHarness provides a clean, readable agent loop that discovers skills, valida
 
 Agentic systems (Codex-style harnesses, multi-agent frameworks) rely on modular capabilities. The open skills standard makes those capabilities portable. SkillHarness contributes a small, auditable implementation that others can study, extend, or use as a baseline.
 
-## Quick Start
+## Model Support
+
+SkillHarness can use real models (local or cloud) via any OpenAI-compatible API.
+
+### Cloud models (OpenAI, etc.)
 
 ```bash
-pip install -e .
-skillharness list
-skillharness validate
-skillharness run "Explain the purpose of this project" --skills skills/
+export OPENAI_API_KEY=sk-...
+skillharness run "your goal here" --model gpt-4o-mini
 ```
+
+### Local models (Ollama, LM Studio, vLLM, llama.cpp, etc.)
+
+```bash
+# Example with Ollama
+skillharness run "your goal" --model llama3.2 --base-url http://localhost:11434/v1
+
+# Example with LM Studio
+skillharness run "your goal" --model your-model-name --base-url http://localhost:1234/v1
+```
+
+### Offline mode (no model, keyword matching only)
+
+```bash
+skillharness run "your goal" --offline
+```
+
+You can also pass `--api-key` directly. The client is minimal and uses only the Python standard library.
+
 
 ## Installation
 
