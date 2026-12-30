@@ -1,78 +1,89 @@
 # SkillHarness
 
-A lightweight, professional open-source harness for agentic workflows built around the open Agent Skills standard (`SKILL.md`).
+A practical, developer-focused open-source agent harness built around the open Agent Skills standard (`SKILL.md`).
 
-SkillHarness provides a clean, readable agent loop that discovers skills, validates them, and executes them with safety and transparency in mind. It is designed as a learning and contribution-friendly reference for agent harness design.
+It gives you a clean, auditable loop that discovers skills, decides when to use them, and works with both local and cloud models through any OpenAI-compatible API.
 
 ## Features
 
-- Discovers skills from directories containing `SKILL.md` (compatible with the emerging Agent Skills format)
-- Validates skill frontmatter (`name`, `description`)
-- Minimal agent loop with explicit tool/skill invocation
-- Safe-by-default: no unrestricted shell or network by default
-- Example educational skills (file reading, code search)
-- Fully typed, tested, and packaged for easy installation
-- Professional maintainer docs and CI
-
-## Why This Exists
-
-Agentic systems (Codex-style harnesses, multi-agent frameworks) rely on modular capabilities. The open skills standard makes those capabilities portable. SkillHarness contributes a small, auditable implementation that others can study, extend, or use as a baseline.
-
-## Model Support
-
-SkillHarness can use real models (local or cloud) via any OpenAI-compatible API.
-
-### Cloud models (OpenAI, etc.)
-
-```bash
-export OPENAI_API_KEY=sk-...
-skillharness run "your goal here" --model gpt-4o-mini
-```
-
-### Local models (Ollama, LM Studio, vLLM, llama.cpp, etc.)
-
-```bash
-# Example with Ollama
-skillharness run "your goal" --model llama3.2 --base-url http://localhost:11434/v1
-
-# Example with LM Studio
-skillharness run "your goal" --model your-model-name --base-url http://localhost:1234/v1
-```
-
-### Offline mode (no model, keyword matching only)
-
-```bash
-skillharness run "your goal" --offline
-```
-
-You can also pass `--api-key` directly. The client is minimal and uses only the Python standard library.
-
+- Discovers and validates skills in the standard `SKILL.md` format
+- Transparent agent loop with structured JSON decisions
+- OpenAI-compatible model client (stdlib only) for local and cloud models
+- Config file support (`skillharness.toml`)
+- Offline mode for testing without an API key
+- Example skills useful for real development work
+- Tests, CI, and professional maintainer documentation
 
 ## Installation
 
 ```bash
 git clone https://github.com/VORTEXXXX1886/SkillHarness.git
 cd SkillHarness
+pip install -e .
+```
+
+## Quick Start
+
+```bash
+skillharness list
+skillharness run "give me a project overview" --offline
+```
+
+### With a local model (Ollama)
+```bash
+skillharness run "explain the agent loop" --model llama3.2 --base-url http://localhost:11434/v1
+```
+
+### With a cloud model
+```bash
+export OPENAI_API_KEY=sk-...
+skillharness run "explain the skills system" --model gpt-4o-mini
+```
+
+### Using a config file
+```bash
+skillharness init
+# edit skillharness.toml if needed
+skillharness run "your goal"
+```
+
+## Architecture
+
+```
+CLI → Config → Discovery → AgentLoop → ModelClient (optional)
+                     ↓
+                 Skills (SKILL.md)
+```
+
+The loop is intentionally simple so developers can read and extend it.
+
+## Adding Your Own Skills
+
+Create a folder with a `SKILL.md`:
+
+```markdown
+---
+name: my-skill
+description: What this skill does and when to use it.
+---
+
+# Instructions
+...
+```
+
+Then place it under `skills/` (or the path in your config).
+
+## Development
+
+```bash
 pip install -e ".[dev]"
 pytest
-```
-
-## Project Structure
-
-```
-skillharness/          # Core library
-  discovery.py         # Find and load SKILL.md files
-  loop.py              # Minimal transparent agent loop
-  cli.py               # Command-line interface
-skills/                # Example skills
-  example-read/
-  example-search/
-tests/
+ruff check .
 ```
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). We welcome improvements to the loop, more example skills, better validation, and documentation.
+See [CONTRIBUTING.md](CONTRIBUTING.md). We welcome new skills, better decision logic, additional model providers, and documentation improvements.
 
 ## License
 

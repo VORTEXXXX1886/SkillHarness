@@ -1,100 +1,86 @@
-"""Minimal, transparent agent loop that can use discovered skills and a real model."""
+"""Improved agent loop with structured decisions and skill context."""
 
 import json
-from typing import List, Dict, Any, Optional, Callable
+from typing import List, Dict, Any, Optional
 from .discovery import Skill
 from .models import ModelClient
 
 
 class AgentLoop:
-    """
-    A simple, educational agent loop with optional real model support.
-
-    - By default uses a deterministic keyword matcher (offline, no API key).
-    - Pass a ModelClient (or any callable) to use local or cloud models.
-    """
-
     def __init__(
         self,
         skills: List[Skill],
-        model: Optional[Callable] = None,
         model_client: Optional[ModelClient] = None,
+        max_steps: int = 8,
     ):
         self.skills = {s.name: s for s in skills}
         self.model_client = model_client
-        if model is not None:
-            self.model = model
-        elif model_client is not None:
-            self.model = self._model_client_wrapper
-        else:
-            self.model = self._default_model
+        self.max_steps = max_steps
 
-    def list_skills(self) -> List[Dict[str, str]]:
-        return [{"name": s.name, "description": s.description} for s in self.skills.values()]
-
-    def get_skill_content(self, name: str) -> Optional[str]:
-        skill = self.skills.get(name)
-        return skill.content if skill else None
-
-    def run(self, user_goal: str, max_steps: int = 5) -> Dict[str, Any]:
-        """Run a transparent loop. Returns a trace of steps."""
+    def run(self, user_goal: str) -> Dict[str, Any]:
         trace = []
-        skill_summaries = "\n".join(
-            f"- {s.name}: {s.description}" for s in self.skills.values()
-        )
-        context = f"Goal: {user_goal}\n\nAvailable skills:\n{skill_summaries or '(none)'}"
+        messages = self._build_system_messages()
+        messages.append({"role": "user", "content": user_goal})
 
-        for step in range(max_steps):
-            decision = self.model(context, self.skills)
-            trace.append({"step": step + 1, "decision": decision})
+        for step in range(1, self.max_steps + 1):
+            if self.model_client:
+                decision = self._decide_with_model(messages)
+            else:
+                decision = self._decide_offline(user_goal, step)
+
+            trace.append({"step": step, "decision": decision})
 
             if decision.get("action") == "done":
                 break
+
             if decision.get("action") == "use_skill":
                 skill_name = decision.get("skill")
-                content = self.get_skill_content(skill_name) or "(skill not found)"
-                context += f"\n\n--- Used skill '{skill_name}' ---\n{content[:800]}"
+                skill = self.skills.get(skill_name)
+                if skill:
+                    skill_text = f"### Skill: {skill.name}\n{skill.content[:1200]}"
+                    messages.append({"role": "assistant", "content": f"Using skill {skill_name}"})
+                    messages.append({"role": "user", "content": skill_text})
+                else:
+                    messages.append({"role": "user", "content": f"Skill {skill_name} not found."})
 
+        final_answer = decision.get("answer") or decision.get("reason") or "Completed."
         return {
             "goal": user_goal,
             "trace": trace,
-            "final_context_length": len(context),
+            "final_answer": final_answer,
+            "steps": len(trace),
         }
 
-    def _default_model(self, context: str, skills: Dict[str, Skill]) -> Dict[str, Any]:
-        """Deterministic offline fallback using keyword matching."""
-        goal_lower = context.lower()
-        for name, skill in skills.items():
-            keywords = [name.lower()] + skill.description.lower().split()
-            if any(k in goal_lower for k in keywords if len(k) > 3):
-                return {"action": "use_skill", "skill": name, "reason": "keyword match"}
-        return {"action": "done", "reason": "no matching skill"}
-
-    def _model_client_wrapper(self, context: str, skills: Dict[str, Skill]) -> Dict[str, Any]:
-        """Use the real model to decide the next action."""
-        if not self.model_client:
-            return {"action": "done", "reason": "no model client"}
-
-        skill_list = "\n".join(f"- {n}: {s.description}" for n, s in skills.items())
+    def _build_system_messages(self) -> List[Dict[str, str]]:
+        skill_list = "\n".join(f"- {n}: {s.description}" for n, s in self.skills.items())
         system = (
-            "You are a careful agent. Decide the next action based on the goal and available skills.\n"
-            "Reply with a single JSON object only, no other text:\n"
-            '{"action": "use_skill", "skill": "exact-skill-name", "reason": "short reason"}\n'
+            "You are SkillHarness, a careful coding assistant that uses modular skills.\n"
+            "Available skills:\n"
+            f"{skill_list or '(none)'}\n\n"
+            "Reply with a single JSON object only:\n"
+            '{"action": "use_skill", "skill": "exact-name", "reason": "why"}\n'
             "or\n"
-            '{"action": "done", "reason": "short reason"}\n'
-            "Only use a skill if it is clearly helpful. Prefer done when the goal is satisfied or no skill fits."
+            '{"action": "done", "reason": "summary", "answer": "final response to the user"}\n'
+            "Use a skill only when it clearly helps. Prefer done when you can answer."
         )
-        messages = [
-            {"role": "system", "content": system},
-            {"role": "user", "content": f"Goal and context:\n{context}\n\nSkills:\n{skill_list}"},
-        ]
+        return [{"role": "system", "content": system}]
+
+    def _decide_with_model(self, messages: List[Dict[str, str]]) -> Dict[str, Any]:
         try:
             raw = self.model_client.chat(messages)
-            # Try to extract JSON
             start = raw.find("{")
             end = raw.rfind("}") + 1
             if start != -1 and end > start:
                 return json.loads(raw[start:end])
-        except Exception:
-            pass
-        return {"action": "done", "reason": "model response could not be parsed"}
+        except Exception as e:
+            return {"action": "done", "reason": f"model error: {e}"}
+        return {"action": "done", "reason": "could not parse model response"}
+
+    def _decide_offline(self, goal: str, step: int) -> Dict[str, Any]:
+        if step > 2:
+            return {"action": "done", "reason": "offline limit reached", "answer": "Offline mode completed keyword matching."}
+        goal_l = goal.lower()
+        for name, skill in self.skills.items():
+            if name.lower() in goal_l or any(w in goal_l for w in skill.description.lower().split() if len(w) > 4):
+                return {"action": "use_skill", "skill": name, "reason": "keyword match"}
+        return {"action": "done", "reason": "no matching skill", "answer": "No suitable skill found in offline mode."}

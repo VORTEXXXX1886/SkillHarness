@@ -1,72 +1,104 @@
-"""CLI for SkillHarness."""
+"""CLI for SkillHarness — developer-focused agent harness."""
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
 from .discovery import discover_skills
 from .loop import AgentLoop
 from .models import ModelClient
+from .config import Config
 from . import __version__
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="SkillHarness — lightweight skill-based agent harness")
+    parser = argparse.ArgumentParser(
+        description="SkillHarness — lightweight skill-based agent harness for developers"
+    )
     parser.add_argument("--version", action="version", version=f"skillharness {__version__}")
+    parser.add_argument("--config", type=Path, help="Path to skillharness.toml")
+
     sub = parser.add_subparsers(dest="command", required=True)
 
     list_p = sub.add_parser("list", help="List discovered skills")
-    list_p.add_argument("--skills", type=Path, default=Path("skills"), help="Skills root directory")
+    list_p.add_argument("--skills", type=Path)
 
-    val_p = sub.add_parser("validate", help="Validate skills")
-    val_p.add_argument("--skills", type=Path, default=Path("skills"))
+    val_p = sub.add_parser("validate", help="Validate all skills")
+    val_p.add_argument("--skills", type=Path)
 
-    run_p = sub.add_parser("run", help="Run a goal through the agent loop")
-    run_p.add_argument("goal", help="User goal / task")
-    run_p.add_argument("--skills", type=Path, default=Path("skills"))
-    run_p.add_argument("--model", default=None, help="Model name (e.g. gpt-4o-mini, llama3.2, qwen2.5)")
-    run_p.add_argument("--base-url", default=None, help="API base URL (OpenAI-compatible). Default: https://api.openai.com/v1")
-    run_p.add_argument("--api-key", default=None, help="API key (or set OPENAI_API_KEY / API_KEY env var)")
-    run_p.add_argument("--offline", action="store_true", help="Force the built-in keyword matcher (no model call)")
+    run_p = sub.add_parser("run", help="Run a goal")
+    run_p.add_argument("goal")
+    run_p.add_argument("--skills", type=Path)
+    run_p.add_argument("--model")
+    run_p.add_argument("--base-url")
+    run_p.add_argument("--api-key")
+    run_p.add_argument("--offline", action="store_true")
+    run_p.add_argument("--max-steps", type=int)
+
+    init_p = sub.add_parser("init", help="Create a starter skillharness.toml")
 
     args = parser.parse_args()
+    cfg = Config.load(args.config)
 
-    skills = discover_skills(args.skills)
-    if not skills and args.command != "list":
-        print(f"No skills found in {args.skills}", file=sys.stderr)
-        sys.exit(1)
+    skills_path = args.skills or Path(cfg.get("skills.path", "skills"))
+    skills = discover_skills(skills_path)
 
     if args.command == "list":
         if not skills:
-            print("No skills found.")
+            print(f"No skills found in {skills_path}")
             return
         for s in skills:
             print(f"- {s.name}: {s.description}")
         return
 
     if args.command == "validate":
-        print(f"Validated {len(skills)} skill(s).")
+        print(f"Found {len(skills)} skill(s) in {skills_path}")
         for s in skills:
             print(f"  OK  {s.name}")
         return
 
-    if args.command == "run":
-        model_client = None
-        if not args.offline and (args.model or args.base_url or args.api_key or os.getenv("OPENAI_API_KEY")):
-            model_client = ModelClient(
-                model=args.model or "gpt-4o-mini",
-                api_key=args.api_key,
-                base_url=args.base_url or "https://api.openai.com/v1",
-            )
-            print(f"Using model: {model_client.model} @ {model_client.base_url}")
+    if args.command == "init":
+        starter = """[model]
+name = "gpt-4o-mini"
+base_url = "https://api.openai.com/v1"
+# api_key = "sk-..."   # or set OPENAI_API_KEY
 
-        loop = AgentLoop(skills, model_client=model_client)
+[skills]
+path = "skills"
+
+[loop]
+max_steps = 8
+"""
+        Path("skillharness.toml").write_text(starter)
+        print("Created skillharness.toml")
+        return
+
+    if args.command == "run":
+        if not skills:
+            print(f"No skills found in {skills_path}", file=sys.stderr)
+            sys.exit(1)
+
+        model_client = None
+        if not args.offline:
+            model_client = ModelClient(
+                model=args.model or cfg.get("model.name", "gpt-4o-mini"),
+                api_key=args.api_key or cfg.get("model.api_key"),
+                base_url=args.base_url or cfg.get("model.base_url", "https://api.openai.com/v1"),
+            )
+            print(f"Model: {model_client.model} @ {model_client.base_url}")
+
+        loop = AgentLoop(
+            skills,
+            model_client=model_client,
+            max_steps=args.max_steps or cfg.get("loop.max_steps", 8),
+        )
         result = loop.run(args.goal)
+
         print(f"\nGoal: {result['goal']}")
-        print(f"Steps taken: {len(result['trace'])}")
+        print(f"Steps: {result['steps']}")
         for t in result["trace"]:
-            print(f"  Step {t['step']}: {t['decision']}")
+            print(f"  [{t['step']}] {t['decision']}")
+        print(f"\nAnswer:\n{result.get('final_answer', '')}")
 
 
 if __name__ == "__main__":
