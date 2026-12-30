@@ -14,38 +14,64 @@ It gives you a clean, auditable loop that discovers skills, decides when to use 
 - Example skills useful for real development work
 - Tests, CI, and professional maintainer documentation
 
-## Installation
+## Easy Install
 
+### Windows
+```powershell
+git clone https://github.com/VORTEXXXX1886/SkillHarness.git
+cd SkillHarness
+.\install.ps1
+```
+
+### macOS / Linux
 ```bash
 git clone https://github.com/VORTEXXXX1886/SkillHarness.git
 cd SkillHarness
+chmod +x install.sh
+./install.sh
+```
+
+### Manual
+```bash
 pip install -e .
+# or
+py -m pip install -e .
 ```
 
-## Quick Start
+## Easy Run
 
+**Web interface (recommended):**
 ```bash
-skillharness list
-skillharness run "give me a project overview" --offline
+py -m skillharness.cli ui
+# then open http://127.0.0.1:7860
 ```
 
-### With a local model (Ollama)
+**Command line:**
 ```bash
-skillharness run "explain the agent loop" --model llama3.2 --base-url http://localhost:11434/v1
+py -m skillharness.cli list
+py -m skillharness.cli run "your goal" --offline
 ```
 
-### With a cloud model
+## Connecting Models
+
+**Test a local model (Ollama example):**
 ```bash
-export OPENAI_API_KEY=sk-...
-skillharness run "explain the skills system" --model gpt-4o-mini
+py -m skillharness.cli test-model --model llama3.2 --base-url http://localhost:11434/v1
 ```
 
-### Using a config file
+**Test a cloud model:**
 ```bash
-skillharness init
-# edit skillharness.toml if needed
-skillharness run "your goal"
+py -m skillharness.cli test-model --model gpt-4o-mini --api-key sk-...
 ```
+
+**Use in the web UI:**  
+Open the UI, fill in Model + Base URL + API Key (if needed), and click Run.
+
+**Use from CLI:**
+```bash
+py -m skillharness.cli run "explain the project" --model llama3.2 --base-url http://localhost:11434/v1
+```
+
 
 ## Architecture
 
